@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Áudio Tesla v0.9</title>
+<title>Áudio Tesla v1.1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
@@ -89,6 +89,41 @@ input[type=range]{width:100%;accent-color:var(--plasma);height:32px}
 #pin{font:700 34px "Chakra Petch",sans-serif;letter-spacing:.3em;text-align:center;padding:14px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--text);width:100%}
 #lockMsg{min-height:1.4em}
 button:focus-visible,input:focus-visible{outline:3px solid var(--plasma);outline-offset:2px}
+/* conta-rotações: arco de 270°, enche no sentido dos ponteiros */
+.rev{display:block;overflow:visible}
+.rev path{fill:none;stroke-linecap:round}
+.rev .trk{stroke:var(--line);stroke-width:5}
+.rev .red{stroke:var(--brake);stroke-width:5;opacity:.55;stroke-linecap:butt}
+.rev .fill{stroke:var(--plasma);stroke-width:5}
+.rev .tip{fill:var(--plasma)}
+.rev.hot .fill{stroke:var(--brake)} .rev.hot .tip{fill:var(--brake)}
+.rev text{text-anchor:middle;fill:var(--text);font-family:"Chakra Petch",sans-serif;font-variant-numeric:tabular-nums}
+.rev .rv{font-size:19px;font-weight:700} .rev .rl{font-size:8px;fill:var(--muted)}
+#revMain{width:min(220px,62vw);height:auto;margin:0 auto 10px}
+#revHud{width:104px;height:auto;margin:0 auto -6px;--line:rgba(255,255,255,.18);--text:#EDEFF2;--muted:rgba(237,239,242,.7);--plasma:#5AC8FA;--brake:#FF9F43}
+/* REV: mínimo, disponível a qualquer velocidade enquanto o som está ligado */
+#revPad{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:2;display:none;place-items:center;
+  width:68px;height:68px;border-radius:50%;border:1.5px solid var(--line);background:color-mix(in srgb,var(--surface) 70%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  color:var(--muted);font:700 14px "Chakra Petch",sans-serif;letter-spacing:.1em;opacity:.85;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:border-color .1s,box-shadow .1s,opacity .1s}
+#revPad.down{opacity:1;border-color:var(--plasma);color:var(--plasma);box-shadow:0 0 18px color-mix(in srgb,var(--plasma) 50%,transparent)}
+body.running #revPad{display:grid}
+body.running main{padding-bottom:104px}
+body.view #revPad{left:auto;right:calc(20px + env(safe-area-inset-right,0px));transform:none}
+/* cabeçalho: som atual (abre o seletor), ligar/parar, vista */
+.chip{appearance:none;display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);background:var(--bg);color:var(--text);font:600 16px Barlow,sans-serif;padding:7px 12px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.chip[aria-expanded="true"]{border-color:var(--plasma)}
+.chip .car{font-size:11px;color:var(--muted)}
+.vbtn.ico{width:40px;padding:8px 0;font-size:14px;line-height:1}
+.vbtn.ico.on{border-color:var(--brake);color:var(--brake)}
+@media (max-width:560px){ .bname,.ver{display:none} header{padding:8px 10px} .vbtn{padding:8px 12px} }
+#sndSheet{position:fixed;z-index:4;left:50%;transform:translateX(-50%);top:calc(74px + env(safe-area-inset-top,0px));width:min(520px,calc(100% - 32px));
+  padding:10px;border-radius:16px;border:1px solid var(--line);background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#sndSheet[hidden]{display:none}
+#sndGrid{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
+#sndGrid button{font-size:16px;padding:14px 4px;white-space:nowrap}
+#toast{position:fixed;z-index:3;left:50%;top:34%;transform:translate(-50%,-50%);padding:10px 20px;border-radius:12px;background:rgba(10,12,16,.6);color:#EDEFF2;
+  font:700 26px "Chakra Petch",sans-serif;pointer-events:none;opacity:0;transition:opacity .25s}
+#toast.show{opacity:1}
 </style>
 </head>
 <body>
@@ -102,13 +137,23 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--plasma);outline
     <div class="lab" id="lockMsg" role="status"></div>
   </form>
 </div>
-<div id="hud"><div><b id="hudSpd">0</b><small>km/h</small></div><div id="hudEng"></div></div>
+<button id="revPad" type="button" aria-label="Acelerar (manter premido)">REV</button>
+<div id="toast" aria-live="polite"></div>
+<div id="hud"><svg class="rev" id="revHud" viewBox="0 0 100 100" aria-hidden="true"></svg><div><b id="hudSpd">0</b><small>km/h</small></div><div id="hudEng"></div></div>
 <header>
-  <div class="brand"><span class="dot" id="dot"></span>Áudio Tesla</div>
-  <div class="hdr-r"><button class="vbtn" id="viewBtn">Nave</button><span class="ver" id="ver">v0.9</span></div>
+  <div class="brand"><span class="dot" id="dot"></span><span class="bname">Áudio Tesla</span>
+    <button class="chip" id="sndBtn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="sndSheet" aria-label="Som atual: Nave. Mudar som"><span id="sndName">Nave</span><span class="car" aria-hidden="true">▼</span></button></div>
+  <div class="hdr-r"><button class="vbtn ico" id="hdrGo" type="button" aria-label="Iniciar">▶</button><button class="vbtn" id="viewBtn" type="button">Vista</button><span class="ver" id="ver">v1.1</span></div>
 </header>
+<div id="sndSheet" role="dialog" aria-label="Escolher som" hidden>
+  <div class="seg" id="sndGrid">
+    <button data-p="nave">Nave</button><button data-p="orni">Ornitóptero</button><button data-p="gt3s">GT3 Real</button>
+    <button data-p="gt3">GT3 Synth</button><button data-p="turbina">Turbina</button><button data-p="pulsar">Pulsar</button>
+  </div>
+</div>
 <main>
   <section class="panel">
+    <svg class="rev" id="revMain" viewBox="0 0 100 100" role="img" aria-label="Rotações"></svg>
     <div class="speed"><span id="spd">0</span><small>km/h</small></div>
     <div class="abar"><div class="mid"></div><div id="afill"></div></div>
     <div class="alabels"><span>Travagem</span><span id="ag">0,00 g</span><span>Aceleração</span></div>
@@ -150,7 +195,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--plasma);outline
 </main>
 
 <script>
-const VERSION = 'v0.9';
+const VERSION = 'v1.1';
 const $ = id => document.getElementById(id);
 const clamp = (x,a,b) => Math.max(a, Math.min(b, x));
 
@@ -313,9 +358,9 @@ const PRESETS = {
     const n=h.noise(), nbp=h.filt('bandpass',2000,0.9), nG=h.gain(0); link(n,nbp,nG,out);
     const srcs=[lo1,lo2,hi1,hi2,jit,jit2,n]; srcs.forEach(s=>s.start());
     const pop=synthPops(h,out);
-    return {out,srcs, info:()=>dt.info(),
+    return {out,srcs, info:()=>dt.info(), rev:()=>dt.rpm/dt.RED, gear:()=>dt.gear,
       update(s,ap,an,x){
-        dt.update(x.kmh,x.a,x.dt,x.sens);
+        dt.update(x.kmh,x.a,x.dt,x.sens,x.rev);
         const r=dt.rpm/dt.RED, f=dt.rpm/120, L=dt.load;
         tset(lo1.frequency,f,0.02); tset(lo2.frequency,f*1.0015,0.02); tset(hi1.frequency,f,0.02); tset(hi2.frequency,f*1.0015,0.02);
         const xf=clamp((r-0.35)/0.45,0,1);
@@ -363,9 +408,9 @@ const PRESETS = {
         tset(q.g.gain,g,0.04); tset(q.s.playbackRate,clamp(rpm/q.c.rpm,0.25,3),0.025);
       });
     }
-    return {out,srcs, info:()=>dt.info(),
+    return {out,srcs, info:()=>dt.info(), rev:()=>dt.rpm/dt.RED, gear:()=>dt.gear,
       update(s,ap,an,x){
-        dt.update(x.kmh,x.a,x.dt,x.sens);
+        dt.update(x.kmh,x.a,x.dt,x.sens,x.rev);
         const rpm=dt.rpm, r=rpm/dt.RED, L=dt.load;
         mixLayer(ON,rpm); mixLayer(OFF,rpm);
         tset(onBus.gain,Math.sqrt(L)*(0.55+0.45*r),0.03);
@@ -385,13 +430,15 @@ class Drivetrain {
     this.gear=1; this.rpm=this.IDLE; this.thr=0; this.load=0; this.clock=0; this.lastShift=-9;
     this.cut=0; this.blip=0; this.ev=[]; this.overrun=false; this.wasOver=false; this.liftT=9; this.brake=0;
   }
-  update(kmh,a,dt,sens){
+  update(kmh,a,dt,sens,rev=0){
+    if(kmh<5 && (rev>0.005 || this.free)) return this.freeRev(rev,dt);
     const v=kmh/3.6, R=this.RATIOS; this.clock+=dt; this.step=dt; this.ev.length=0;
     // sensibilidade: que aceleração real conta como acelerador a fundo (Tesla suave vs. agressivo)
     const aFull=lerp(5,1.5,sens);
-    const overrun = v>2 && a<lerp(-0.45,-0.18,sens);
+    const overrun = rev<0.1 && v>2 && a<lerp(-0.45,-0.18,sens);
     let thr = overrun ? 0 : clamp(0.06+0.0015*kmh+Math.max(0,a)/aFull,0,1);
     if(v<0.5) thr=clamp(a/aFull,0,1);
+    thr=Math.max(thr,rev); // REV em andamento = acelerador a fundo (reduz e puxa)
     this.thr += (thr-this.thr)*(1-Math.exp(-dt/0.08));
     const T=this.thr, brake=clamp(-a/3.5,0,1), wr=v/this.CIRC*60*this.FINAL;
     // pontos de passagem: mais acelerador e mais sensibilidade = mudanças mais tarde
@@ -419,6 +466,20 @@ class Drivetrain {
     this.load += (L-this.load)*(1-Math.exp(-dt/(L<this.load?0.03:0.06)));
     if(overrun && !this.wasOver) this.liftT=0;
     this.wasOver=overrun; this.overrun=overrun; this.liftT+=dt; this.brake=brake;
+  }
+  // parado (< 5 km/h): acelerar em ponto morto. Sobe depressa, cai devagar, corte no limitador, estalos ao largar
+  freeRev(rev,dt){
+    this.clock+=dt; this.step=dt; this.ev.length=0; this.gear=1; this.free=true; this.cut=0; this.blip=0;
+    this.thr += (rev-this.thr)*(1-Math.exp(-dt/0.05));
+    const T=this.thr, target=Math.min(this.RED, this.IDLE+T*(this.RED+400-this.IDLE));
+    this.rpm += (target-this.rpm)*(1-Math.exp(-dt/(target>this.rpm?0.22:0.32)));
+    const overrun = T<0.08 && this.rpm>this.IDLE+700;
+    let L=T;
+    if(this.rpm>this.RED-150 && T>0.6 && Math.sin(this.clock*2*Math.PI*11)<0){ L*=0.15; this.ev.push('limiter'); }
+    this.load += (L-this.load)*(1-Math.exp(-dt/(L<this.load?0.03:0.06)));
+    if(overrun && !this.wasOver) this.liftT=0;
+    this.wasOver=overrun; this.overrun=overrun; this.liftT+=dt; this.brake=0;
+    if(T<0.01 && this.rpm<this.IDLE+60) this.free=false;
   }
   info(){ return this.gear+'ª   '+(Math.round(this.rpm/100)*100)+' rpm'; }
 }
@@ -489,7 +550,9 @@ function initAudio(){
 }
 function setPreset(p){
   preset=p;
-  document.querySelectorAll('#presets button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+  document.querySelectorAll('#presets button, #sndGrid button').forEach(b=>b.classList.toggle('on',b.dataset.p===p));
+  $('sndName').textContent=PRESET_NAMES[p]; $('sndBtn').setAttribute('aria-label','Som atual: '+PRESET_NAMES[p]+'. Mudar som');
+  savePrefs();
   if(!ctx) return;
   const old=engine;
   engine=PRESETS[p](); engine.out.connect(master);
@@ -563,6 +626,7 @@ function setMode(m){
   $('pedals').hidden = m!=='sim';
   if(running){ if(m==='gps') startGPS(); else { stopGPS(); setStatus('Simulação: carrega nos pedais.'); } }
   else stopGPS();
+  savePrefs();
 }
 
 /* ---------- Controlo ---------- */
@@ -572,24 +636,80 @@ async function start(){
   if(!ctx) initAudio();
   await ctx.resume();
   if(!engine) setPreset(preset);
-  running=true; $('go').textContent='Parar'; $('go').classList.add('on'); $('dot').classList.add('live');
+  running=true; syncRun();
   if(mode==='gps') startGPS(); else setStatus('Simulação: carrega nos pedais.');
   try{ if('wakeLock' in navigator) wakeLock=await navigator.wakeLock.request('screen'); }catch(e){}
 }
 function stop(){
-  running=false; $('go').textContent='Iniciar'; $('go').classList.remove('on'); $('dot').classList.remove('live');
+  running=false; syncRun();
   stopGPS(); if(ctx) ctx.suspend();
   if(wakeLock){ wakeLock.release().catch(()=>{}); wakeLock=null; }
   setStatus('Parado.');
 }
-$('go').addEventListener('click',()=> running ? stop() : start());
+// estado ligado/parado refletido no botão grande, no botão do cabeçalho e no REV
+function syncRun(){
+  $('go').textContent=running?'Parar':'Iniciar'; $('go').classList.toggle('on',running); $('dot').classList.toggle('live',running);
+  $('hdrGo').textContent=running?'■':'▶'; $('hdrGo').classList.toggle('on',running); $('hdrGo').setAttribute('aria-label',running?'Parar':'Iniciar');
+  document.body.classList.toggle('running',running);
+}
+const toggleRun=()=> running ? stop() : start();
+$('go').addEventListener('click',toggleRun);
+$('hdrGo').addEventListener('click',toggleRun);
 $('presets').addEventListener('click',e=>{ const p=e.target.dataset.p; if(p) setPreset(p); });
 $('modes').addEventListener('click',e=>{ const m=e.target.dataset.m; if(m) setMode(m); });
-$('vol').addEventListener('input',e=>{ if(master) master.gain.setTargetAtTime(Math.pow(+e.target.value,2),ctx.currentTime,0.05); });
+$('vol').addEventListener('input',e=>{ if(master) master.gain.setTargetAtTime(Math.pow(+e.target.value,2),ctx.currentTime,0.05); savePrefs(); });
 let tauV=0.45, tauA=0.6;
 function applyStab(){ const s=+$('stab').value; kf.q=4*Math.pow(0.03,s); tauV=0.15+0.6*s; tauA=0.2+0.8*s; }
-$('stab').addEventListener('input',applyStab); applyStab();
-let sens=+$('sens').value; $('sens').addEventListener('input',e=>sens=+e.target.value);
+$('stab').addEventListener('input',()=>{ applyStab(); savePrefs(); }); applyStab();
+let sens=+$('sens').value; $('sens').addEventListener('input',e=>{ sens=+e.target.value; savePrefs(); });
+
+/* ---------- Seletor de som no cabeçalho + deslizar na vista ---------- */
+const PRESET_ORDER=['nave','orni','gt3s','gt3','turbina','pulsar'];
+const PRESET_NAMES={nave:'Nave',orni:'Ornitóptero',gt3s:'GT3 Real',gt3:'GT3 Synth',turbina:'Turbina',pulsar:'Pulsar'};
+function openSheet(open){
+  $('sndSheet').hidden=!open; $('sndBtn').setAttribute('aria-expanded',String(open));
+  if(open){ const b=$('sndGrid').querySelector('.on')||$('sndGrid').querySelector('button'); b.focus(); }
+}
+$('sndBtn').addEventListener('click',e=>{ e.stopPropagation(); openSheet($('sndSheet').hidden); });
+$('sndGrid').addEventListener('click',e=>{ const p=e.target.dataset.p; if(p){ setPreset(p); openSheet(false); $('sndBtn').focus(); } });
+document.addEventListener('pointerdown',e=>{ if(!$('sndSheet').hidden && !$('sndSheet').contains(e.target) && !$('sndBtn').contains(e.target)) openSheet(false); });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !$('sndSheet').hidden){ openSheet(false); $('sndBtn').focus(); } });
+let toastT=0;
+function toast(t){ const el=$('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toastT); toastT=setTimeout(()=>el.classList.remove('show'),900); }
+function stepPreset(d){ const i=PRESET_ORDER.indexOf(preset), p=PRESET_ORDER[(i+d+PRESET_ORDER.length)%PRESET_ORDER.length]; setPreset(p); toast(PRESET_NAMES[p]); }
+(function bindSwipe(){
+  let x0=null, y0=0, t0=0;
+  addEventListener('pointerdown',e=>{ if(!document.body.classList.contains('view') || e.target.closest('button,header,#sndSheet')){ x0=null; return; } x0=e.clientX; y0=e.clientY; t0=performance.now(); });
+  addEventListener('pointerup',e=>{
+    if(x0===null) return; const dx=e.clientX-x0, dy=e.clientY-y0; x0=null;
+    if(Math.abs(dx)>60 && Math.abs(dx)>1.5*Math.abs(dy) && performance.now()-t0<700) stepPreset(dx<0?1:-1);
+  });
+})();
+
+/* ---------- Vista (ecrã inteiro) / Painel ---------- */
+function setView(v){
+  document.body.classList.toggle('view',v); $('viewBtn').textContent=v?'Painel':'Vista';
+  $('viewBtn').setAttribute('aria-label',v?'Voltar ao painel':'Vista em ecrã inteiro'); savePrefs();
+}
+
+/* ---------- Preferências guardadas neste browser ---------- */
+let prefsReady=false;
+function savePrefs(){
+  if(!prefsReady) return;
+  try{ localStorage.setItem('at_prefs',JSON.stringify({preset, mode, view:document.body.classList.contains('view'),
+    vol:+$('vol').value, stab:+$('stab').value, sens:+$('sens').value})); }catch(e){}
+}
+function loadPrefs(){
+  let p=null; try{ p=JSON.parse(localStorage.getItem('at_prefs')||'null'); }catch(e){}
+  if(p){
+    for(const k of ['vol','stab','sens']) if(typeof p[k]==='number') $(k).value=p[k];
+    applyStab(); sens=+$('sens').value;
+    if(PRESET_NAMES[p.preset]) setPreset(p.preset);
+    if(p.mode==='gps'||p.mode==='sim') setMode(p.mode);
+    setView(!!p.view);
+  } else setPreset(preset);
+  prefsReady=true;
+}
 
 /* ---------- PIN: desbloqueia a app e o banco de amostras GT3 ---------- */
 async function tryUnlock(pin,silent){
@@ -627,7 +747,7 @@ function drawSky(now,dt){
   if(isCar){ drawCar(dt); return; }
   const warp=1-Math.exp(-(sv*3.6)/80);
   warpS+=(warp-warpS)*(1-Math.exp(-dt/0.6));
-  thrustS+=(clamp(sa/2.5,0,1)-thrustS)*(1-Math.exp(-dt/0.25));
+  thrustS+=(Math.max(clamp(sa/2.5,0,1),revT)-thrustS)*(1-Math.exp(-dt/0.25));
   g2.globalCompositeOperation='source-over';
   g2.fillStyle='#03050c'; g2.fillRect(0,0,W,Hh);
   const cx=W/2, cy=Hh*0.42, f=Math.min(W,Hh*1.6)*0.55;
@@ -1054,7 +1174,43 @@ function drawShip(x,y,sc,t,th,dt){
   }
   g2.restore();
 }
-$('viewBtn').addEventListener('click',()=>{ const v=document.body.classList.toggle('view'); $('viewBtn').textContent=v?'Controlos':'Nave'; });
+$('viewBtn').addEventListener('click',()=> setView(!document.body.classList.contains('view')));
+
+/* ---------- Conta-rotações (arco de 270°, sentido dos ponteiros) + REV parado ---------- */
+const REV_ARC='M18.89 81.11 A44 44 0 1 1 81.11 81.11', REDLINE=8000/9000;
+const dials=['revMain','revHud'].map(id=>{
+  const s=$(id);
+  s.innerHTML=`<path class="trk" d="${REV_ARC}" pathLength="100"/>`+
+    `<path class="red" d="${REV_ARC}" pathLength="100" stroke-dasharray="0 ${REDLINE*100} ${100-REDLINE*100} 100"/>`+
+    `<path class="fill" d="${REV_ARC}" pathLength="100" stroke-dasharray="0 100"/>`+
+    `<circle class="tip" r="3.6" cx="18.89" cy="81.11"/>`+
+    `<text class="rv" x="50" y="54">0</text><text class="rl" x="50" y="66">rpm</text>`;
+  return {s, fill:s.querySelector('.fill'), tip:s.querySelector('.tip'), rv:s.querySelector('.rv'), rl:s.querySelector('.rl')};
+});
+let revDisp=0, revTarget=0, revGear=null, lastDial='';
+function drawDials(){
+  const r=clamp(revDisp,0,1), a=(135+270*r)*Math.PI/180, x=(50+44*Math.cos(a)).toFixed(2), y=(50+44*Math.sin(a)).toFixed(2);
+  const rpm=Math.round(r*9000/100)*100, lab=revGear?('rpm · '+revGear+'ª'):'rpm', key=x+y+rpm+lab;
+  if(key===lastDial) return; lastDial=key;
+  for(const d of dials){
+    d.fill.setAttribute('stroke-dasharray',(r*100).toFixed(2)+' 100');
+    d.tip.setAttribute('cx',x); d.tip.setAttribute('cy',y);
+    d.rv.textContent=rpm; d.rl.textContent=lab; d.s.classList.toggle('hot',r>=REDLINE);
+  }
+  $('revMain').setAttribute('aria-label','Rotações: '+rpm+' rpm');
+}
+let revHeld=false, revT=0;
+(function bindRev(){
+  const el=$('revPad');
+  const on=e=>{ if(e) e.preventDefault(); revHeld=true; el.classList.add('down'); };
+  const off=()=>{ revHeld=false; el.classList.remove('down'); };
+  el.addEventListener('pointerdown',e=>{ on(e); try{ el.setPointerCapture(e.pointerId); }catch(_){} });
+  ['pointerup','pointercancel','lostpointercapture'].forEach(t=>el.addEventListener(t,off));
+  el.addEventListener('contextmenu',e=>e.preventDefault());
+  el.addEventListener('keydown',e=>{ if((e.key===' '||e.key==='Enter') && !e.repeat){ on(e); } });
+  el.addEventListener('keyup',e=>{ if(e.key===' '||e.key==='Enter') off(); });
+  el.addEventListener('blur',off);
+})();
 
 /* ---------- Loop principal ---------- */
 let sv=0, sa=0, lastF=performance.now(), lastAudio=0, lastUI=0;
@@ -1069,11 +1225,21 @@ function frame(now){
   let v=e.v; if(v<0.4) v=0;
   sv += (v-sv)*(1-Math.exp(-dt/tauV));
   sa += (e.a-sa)*(1-Math.exp(-dt/tauA));
+  // REV a qualquer velocidade: parado acelera em ponto morto, em andamento soma acelerador a fundo
+  if(!running && revHeld){ revHeld=false; $('revPad').classList.remove('down'); }
+  const rTgt=revHeld?1:0; revT+=(rTgt-revT)*(1-Math.exp(-dt/(rTgt>revT?0.06:0.05)));
   if(running && engine && now-lastAudio>50){
     const adt=Math.min(0.2,(now-lastAudio)/1000); lastAudio=now;
-    const kmh=sv*3.6, s=1-Math.exp(-kmh/75);
-    try{ engine.update(s, clamp(sa/2.5,0,1), clamp(-sa/3,0,1), {kmh, a:sa, dt:adt, sens}); }catch(err){ showErr(err); }
+    const kmh=sv*3.6, rv=revT;
+    const s=Math.max(1-Math.exp(-kmh/75),0.7*rv), ap=Math.max(clamp(sa/2.5,0,1),rv);
+    try{ engine.update(s, ap, clamp(-sa/3,0,1), {kmh, a:sa, dt:adt, sens, rev:rv}); }catch(err){ showErr(err); }
+    // rotações para o mostrador: reais nos GT3, equivalentes nos outros sons
+    if(engine.rev){ revTarget=engine.rev(); revGear=engine.gear(); }
+    else { revTarget=0.11+0.89*clamp(0.75*s+0.35*ap,0,1); revGear=null; }
   }
+  if(!running){ revTarget=0; revGear=null; }
+  revDisp+=(revTarget-revDisp)*(1-Math.exp(-dt/0.06));
+  drawDials();
   if(now-lastUI>80){
     lastUI=now;
     $('spd').textContent=Math.round(sv*3.6);
@@ -1092,6 +1258,7 @@ function frame(now){
   try{ drawSky(now,dt); }catch(err){ showErr(err); }
   requestAnimationFrame(frame);
 }
+loadPrefs(); syncRun();
 requestAnimationFrame(frame);
 </script>
 </body>
